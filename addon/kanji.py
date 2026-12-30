@@ -30,6 +30,15 @@ def clean_character_field(f):
         return f[0]
     return ""
 
+def deck_tree_ids(deck_id):
+    """Return the ids of a deck and all of its subdecks."""
+    decks = aqt.mw.col.decks
+    try:
+        return set(decks.deck_and_child_ids(deck_id))
+    except AttributeError:  # older Anki versions
+        return {deck_id} | {did for _, did in decks.children(deck_id)}
+
+
 class KanjiDB:
     def __init__(self):
         self.initialize()
@@ -362,7 +371,7 @@ class KanjiDB:
                 wr_deck = aqt.mw.col.decks.byName(wr_deck_name)
                 if wr_deck is None:
                     continue
-                if deck_id != wr_deck["id"]:
+                if deck_id not in deck_tree_ids(wr_deck["id"]):
                     continue
 
             field_value = note[wr_field]
@@ -446,16 +455,23 @@ class KanjiDB:
                     # Ignore this silently...
                     pass
 
-    # checks learn ahead for a given deck
+    # checks learn ahead for a given deck (including its subdecks)
     def new_learn_ahead_kanji(self, card_type, deck_id, max_cards):
-        nids = aqt.mw.col.db.all(
-            f"SELECT c.nid FROM cards as c WHERE did={deck_id} AND type=0 ORDER BY c.due AND queue>=0 LIMIT {max_cards}"
+        tree_ids = deck_tree_ids(deck_id)
+        did_list = ",".join(str(int(did)) for did in tree_ids)
+
+        # Next new cards in study order. Suspended/buried cards (queue < 0)
+        # are skipped. Several cards of one note may be among them.
+        rows = aqt.mw.col.db.all(
+            f"SELECT c.nid, c.did FROM cards AS c "
+            f"WHERE c.did IN ({did_list}) AND c.type = 0 AND c.queue >= 0 "
+            f"ORDER BY c.due, c.ord LIMIT {int(max_cards)}"
         )
 
         kanji_seen = set()
         kanji = []  # to preserve order
 
-        for [nid] in nids:
+        for nid, card_did in rows:
             note = aqt.mw.col.getNote(nid)
 
             for wr in config.get("word_recognized", []):
@@ -473,12 +489,13 @@ class KanjiDB:
                     wr_deck = aqt.mw.col.decks.byName(wr_deck_name)
                     if wr_deck is None:
                         continue
-                    if deck_id != wr_deck["id"]:
+                    if card_did not in deck_tree_ids(wr_deck["id"]):
                         continue
 
                 field_value = note[wr_field]
                 for k in text_parser.filter_cjk(field_value):
                     if k not in kanji_seen:
+                        kanji_seen.add(k)
                         kanji.append(k)
 
         return aqt.mw.migaku_kanji_db.new_characters(card_type, kanji)
