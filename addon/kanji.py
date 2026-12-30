@@ -483,6 +483,42 @@ class KanjiDB:
 
         return aqt.mw.migaku_kanji_db.new_characters(card_type, kanji)
 
+    # Kanji occurring in studied (learning or review, not suspended) cards
+    # of the "word_recognized" note types that have no card of the given
+    # type yet and are not marked known. Needed primitives are included
+    # (if enabled). Most frequent kanji first, primitives before the
+    # kanji using them.
+    def studied_missing_kanji(self, card_type):
+        kanji = set()
+
+        for wr in config.get("word_recognized", []):
+            find_filter = [
+                f'"note:{wr["note"]}"',
+                f'"card:{wr["card"] + 1}"',
+                "(is:learn OR is:review)",
+                "-is:suspended",
+            ]
+            if wr["deck"] != "All":
+                find_filter.append(f'"deck:{wr["deck"]}"')
+
+            for note_id in aqt.mw.col.find_notes(" AND ".join(find_filter)):
+                note = aqt.mw.col.getNote(note_id)
+                if wr["field"] in note.keys():
+                    kanji.update(text_parser.filter_cjk(note[wr["field"]]))
+
+        ranks = dict(
+            self.crs_execute_and_fetch_all(
+                "SELECT character, frequency_rank FROM characters"
+            )
+        )
+
+        def sort_key(c):
+            rank = ranks.get(c)
+            return (rank is None, rank or 0, c)
+
+        self.recalc_user_cards(card_type)
+        return self.new_characters(card_type, sorted(kanji, key=sort_key))
+
     # Returns a list of tuples: (word, reading, note id list, is_new)
     # Seen ones first, then sorted by amount of note ids.
     def get_character_words(self, character):

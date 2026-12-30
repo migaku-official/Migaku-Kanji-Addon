@@ -45,6 +45,7 @@ class CardTypeData(metaclass=CardTypeDataMeta):
         "auto_card_creation": False,
         "auto_card_creation_msg": True,
         "auto_card_refresh": False,
+        "auto_add_studied": False,
         "show_readings_front": True,
         "words_max": 4,
         "only_custom_keywords": False,
