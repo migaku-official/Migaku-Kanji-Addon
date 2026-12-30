@@ -4,6 +4,7 @@ from aqt.qt import *
 
 from . import util
 from . import config
+from . import kanji
 from .card_type import CardType
 from .bridge_actions import handle_bridge_action
 
@@ -25,19 +26,24 @@ aqt.reviewer.Reviewer._linkHandler = anki.hooks.wrap(
 
 
 def check_learn_ahead(did):
-    deck = aqt.mw.col.decks.get(did)
-
+    # A learn-ahead entry applies to its deck and all of its subdecks.
     for ct in CardType:
-        ct_max = 0
         for e in config.get("card_type_learn_ahead", {}).get(ct.label, []):
-            if e["deck"] == deck["name"]:
-                ct_max = max(ct_max, e["num"])
+            la_deck = aqt.mw.col.decks.byName(e["deck"])
+            if la_deck is None or did not in kanji.deck_tree_ids(la_deck["id"]):
+                continue
 
-        new = aqt.mw.migaku_kanji_db.new_learn_ahead_kanji(ct, did, ct_max)
-        if len(new):
-            util.error_msg_on_error(
-                aqt.mw, aqt.mw.migaku_kanji_db.make_cards_from_characters, ct, new, None
+            new = aqt.mw.migaku_kanji_db.new_learn_ahead_kanji(
+                ct, la_deck["id"], e["num"]
             )
+            if len(new):
+                util.error_msg_on_error(
+                    aqt.mw,
+                    aqt.mw.migaku_kanji_db.make_cards_from_characters,
+                    ct,
+                    new,
+                    None,
+                )
 
 
 def reviewer_will_answer_hook(status, reviewer, card: anki.collection.Card):
