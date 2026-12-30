@@ -12,10 +12,12 @@ from . import reviewer
 from . import version
 from . import util
 from . import updater
+from .kanji_confirm_dialog import KanjiConfirmDialog
 
 
 import anki
 import aqt
+import aqt.utils
 from aqt.qt import *
 
 
@@ -45,6 +47,10 @@ def setup_menu():
     mark_known_action.triggered.connect(on_mark_known)
     submenu.addAction(mark_known_action)
 
+    studied_action = QAction("Add Kanji From Studied Cards", aqt.mw)
+    studied_action.triggered.connect(on_add_studied)
+    submenu.addAction(studied_action)
+
     recalc_action = QAction("Refresh Cards", aqt.mw)
     recalc_action.triggered.connect(on_recalc)
     submenu.addAction(recalc_action)
@@ -71,6 +77,28 @@ def on_add_cards():
 
 def on_mark_known():
     MarkKnownDialog.show_modal(parent=aqt.mw)
+
+
+def on_add_studied(silent=False):
+    # Offer cards for kanji in already studied cards that have none yet,
+    # e.g. because those cards were studied on a mobile device or before
+    # learn ahead covered their deck.
+    found = {}
+    for ct in CardType:
+        if silent and not ct.auto_add_studied:
+            continue
+        new_kanji = aqt.mw.migaku_kanji_db.studied_missing_kanji(ct)
+        if new_kanji:
+            found[ct] = new_kanji
+
+    if found:
+        KanjiConfirmDialog.show_new_kanji(found, aqt.mw)
+    elif not silent:
+        aqt.utils.showInfo(
+            "All kanji in your studied cards already have kanji cards "
+            "or are marked known.",
+            title="Migaku Kanji",
+        )
 
 
 def on_recalc():
@@ -139,6 +167,10 @@ def on_profile_open():
 
     with open(lrv_path, "w", encoding="utf-8") as f:
         f.write(version.VERSION_STRING)
+
+    if any(ct.auto_add_studied for ct in CardType):
+        # Run once the main window has settled.
+        QTimer.singleShot(2000, lambda: on_add_studied(silent=True))
 
 
 aqt.mw.migaku_kanji_db = kanji.KanjiDB()

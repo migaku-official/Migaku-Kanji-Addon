@@ -104,6 +104,12 @@ class CardTypeSettingsWidget(QWidget):
         )
         lyt.addWidget(self.auto_card_creation_msg_box)
 
+        self.auto_add_studied_box = QCheckBox(
+            "On profile open, offer cards for kanji in studied cards that have none"
+        )
+        self.auto_add_studied_box.setChecked(self.card_type.auto_add_studied)
+        lyt.addWidget(self.auto_add_studied_box)
+
         self.auto_card_refresh_box = QCheckBox(
             "Automatically refresh kanji cards with added words (Slows down card creation, but full recalc won't be required that often)"
         )
@@ -171,6 +177,7 @@ class CardTypeSettingsWidget(QWidget):
             self.auto_card_creation_msg_box.isChecked()
         )
         self.card_type.auto_card_refresh = self.auto_card_refresh_box.isChecked()
+        self.card_type.auto_add_studied = self.auto_add_studied_box.isChecked()
         self.card_type.stroke_order_mode = str(self.stroke_order_mode_box.currentData())
         self.card_type.stroke_order_show_numbers = (
             self.stroke_order_show_numbers_box.isChecked()
